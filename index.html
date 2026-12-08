@@ -423,22 +423,9 @@
             <div class="flex justify-between items-center mb-3 border-b border-slate-200 dark:border-slate-700 pb-3">
                 <div>
                     <h3 class="font-bold text-lg text-slate-800 dark:text-white">Ubah / Tambah Produk Massal</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Gunakan perintah AI atau ubah langsung pada tabel di bawah</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Ubah harga, modal, stok, atau tambah produk baru langsung pada tabel di bawah</p>
                 </div>
                 <button type="button" onclick="closeBulkProductModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
-            </div>
-
-            <!-- Panel Perintah AI (Gemini Structured JSON) -->
-            <div class="mb-3 p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60">
-                <label class="block text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-1.5 flex items-center gap-1.5">
-                    <span>✨</span> <span>Asisten AI Ubah / Tambah Massal</span>
-                </label>
-                <div class="flex flex-col sm:flex-row gap-2">
-                    <input type="text" id="aiBulkPromptInput" onkeydown="if(event.key==='Enter'){event.preventDefault();runAiBulkCommand();}" placeholder="Contoh: Naikkan harga jual Minuman 2000, atau tambah Teh Tarik modal 5000 jual 12000 stok 20..." class="flex-1 px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <button type="button" id="btnRunAiBulk" onclick="runAiBulkCommand()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition whitespace-nowrap flex items-center justify-center gap-1.5">
-                        <span>✨</span> <span>Proses AI</span>
-                    </button>
-                </div>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1239,89 +1226,6 @@
                 bulkDraftProducts[index][field] = isNaN(num) ? 0 : num;
             } else {
                 bulkDraftProducts[index][field] = value;
-            }
-        }
-
-        // Proses perintah bahasa alami melalui Backend Google Apps Script (Aman tanpa mengekspos API Key di GitHub)
-        async function runAiBulkCommand() {
-            const inputEl = document.getElementById('aiBulkPromptInput');
-            const btnEl = document.getElementById('btnRunAiBulk');
-            const instruction = inputEl ? inputEl.value.trim() : '';
-
-            if (!instruction) {
-                showToast('Masukkan instruksi perintah AI terlebih dahulu.', 'warning');
-                return;
-            }
-
-            const compactCatalog = bulkDraftProducts
-                .filter(p => String(p.name || '').trim() !== '')
-                .map(p => ({
-                    id: p.id || '',
-                    name: p.name,
-                    category: p.category || 'Umum',
-                    cost: Number(p.cost) || 0,
-                    price: Number(p.price) || 0,
-                    stock: Number(p.stock) || 0,
-                    icon: p.icon || '📦'
-                }));
-
-            const originalBtnHtml = btnEl ? btnEl.innerHTML : '';
-            if (btnEl) {
-                btnEl.disabled = true;
-                btnEl.innerHTML = '<span>⏳</span> <span>Memproses...</span>';
-            }
-
-            try {
-                const res = await callApi('aiBulkProducts', {
-                    instruction: instruction,
-                    catalog: compactCatalog
-                });
-
-                const aiItems = res && Array.isArray(res.items) ? res.items : [];
-                if (!aiItems.length) {
-                    showToast('Tidak ada produk yang cocok dengan perintah AI tersebut.', 'warning');
-                    return;
-                }
-
-                let updatedCount = 0;
-                let addedCount = 0;
-
-                aiItems.forEach(aiItem => {
-                    if (!aiItem || !String(aiItem.name || '').trim()) return;
-                    const targetId = String(aiItem.id || '').trim();
-                    const existingIdx = targetId
-                        ? bulkDraftProducts.findIndex(p => String(p.id || '').trim() === targetId)
-                        : -1;
-
-                    const normalized = {
-                        id: targetId,
-                        name: String(aiItem.name).trim(),
-                        category: String(aiItem.category || 'Umum').trim(),
-                        cost: Math.max(0, Number(aiItem.cost) || 0),
-                        price: Math.max(0, Number(aiItem.price) || 0),
-                        stock: Math.max(0, Number(aiItem.stock) || 0),
-                        icon: String(aiItem.icon || '📦').trim() || '📦'
-                    };
-
-                    if (existingIdx !== -1) {
-                        bulkDraftProducts[existingIdx] = normalized;
-                        updatedCount++;
-                    } else {
-                        bulkDraftProducts.unshift(normalized);
-                        addedCount++;
-                    }
-                });
-
-                renderBulkEditorRows();
-                if (inputEl) inputEl.value = '';
-                showToast(`AI selesai: ${updatedCount} produk diperbarui, ${addedCount} produk baru ditambahkan ke pratinjau.`, 'success');
-            } catch (err) {
-                showToast(err.message || 'Gagal menghubungi layanan AI.', 'error');
-            } finally {
-                if (btnEl) {
-                    btnEl.disabled = false;
-                    btnEl.innerHTML = originalBtnHtml;
-                }
             }
         }
 
