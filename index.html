@@ -1242,7 +1242,7 @@
             }
         }
 
-        // Proses perintah bahasa alami menggunakan Gemini API untuk ubah/tambah produk massal
+        // Proses perintah bahasa alami melalui Backend Google Apps Script (Aman tanpa mengekspos API Key di GitHub)
         async function runAiBulkCommand() {
             const inputEl = document.getElementById('aiBulkPromptInput');
             const btnEl = document.getElementById('btnRunAiBulk');
@@ -1252,9 +1252,6 @@
                 showToast('Masukkan instruksi perintah AI terlebih dahulu.', 'warning');
                 return;
             }
-
-            const apiKey = '';
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
             const compactCatalog = bulkDraftProducts
                 .filter(p => String(p.name || '').trim() !== '')
@@ -1268,42 +1265,6 @@
                     icon: p.icon || '📦'
                 }));
 
-            const systemPrompt = `Anda adalah asisten manajemen katalog master produk POS.
-Tugas Anda: menerima daftar produk saat ini (JSON) dan instruksi pengguna dalam Bahasa Indonesia, lalu mengembalikan HANYA daftar item produk yang perlu diubah atau ditambahkan.
-Aturan ketat:
-1. Untuk mengubah produk yang sudah ada, pertahankan nilai "id" persis seperti pada katalog saat ini.
-2. Untuk menambah produk baru, isi "id" dengan string kosong "".
-3. Pastikan "cost" (harga beli), "price" (harga jual), dan "stock" (stok) berupa angka integer >= 0.
-4. Pilih emoji yang relevan untuk "icon" jika menambah produk baru.`;
-
-            const userQuery = `Katalog produk saat ini:\n${JSON.stringify(compactCatalog)}\n\nInstruksi pengguna:\n"${instruction}"`;
-
-            const payload = {
-                contents: [{ parts: [{ text: userQuery }] }],
-                systemInstruction: {
-                    parts: [{ text: systemPrompt }]
-                },
-                generationConfig: {
-                    responseMimeType: 'application/json',
-                    responseSchema: {
-                        type: 'ARRAY',
-                        items: {
-                            type: 'OBJECT',
-                            properties: {
-                                id: { type: 'STRING' },
-                                name: { type: 'STRING' },
-                                category: { type: 'STRING' },
-                                cost: { type: 'NUMBER' },
-                                price: { type: 'NUMBER' },
-                                stock: { type: 'NUMBER' },
-                                icon: { type: 'STRING' }
-                            },
-                            required: ['id', 'name', 'category', 'cost', 'price', 'stock', 'icon']
-                        }
-                    }
-                }
-            };
-
             const originalBtnHtml = btnEl ? btnEl.innerHTML : '';
             if (btnEl) {
                 btnEl.disabled = true;
@@ -1311,30 +1272,13 @@ Aturan ketat:
             }
 
             try {
-                let response = null;
-                const delays = [1000, 2000, 4000];
-                for (let attempt = 0; attempt <= delays.length; attempt++) {
-                    response = await fetch(apiUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    if (response.ok || attempt === delays.length) break;
-                    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
-                }
+                const res = await callApi('aiBulkProducts', {
+                    instruction: instruction,
+                    catalog: compactCatalog
+                });
 
-                if (!response || !response.ok) {
-                    throw new Error('Gagal menghubungi layanan AI (' + (response ? response.status : 'Network') + ')');
-                }
-
-                const result = await response.json();
-                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawJson) {
-                    throw new Error('AI tidak mengembalikan data perubahan.');
-                }
-
-                const aiItems = JSON.parse(rawJson);
-                if (!Array.isArray(aiItems) || aiItems.length === 0) {
+                const aiItems = res && Array.isArray(res.items) ? res.items : [];
+                if (!aiItems.length) {
                     showToast('Tidak ada produk yang cocok dengan perintah AI tersebut.', 'warning');
                     return;
                 }
@@ -1372,7 +1316,7 @@ Aturan ketat:
                 if (inputEl) inputEl.value = '';
                 showToast(`AI selesai: ${updatedCount} produk diperbarui, ${addedCount} produk baru ditambahkan ke pratinjau.`, 'success');
             } catch (err) {
-                showToast('Gagal memproses AI: ' + err.message, 'error');
+                showToast(err.message || 'Gagal menghubungi layanan AI.', 'error');
             } finally {
                 if (btnEl) {
                     btnEl.disabled = false;
